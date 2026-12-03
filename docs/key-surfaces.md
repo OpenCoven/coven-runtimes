@@ -108,10 +108,14 @@ The lesson for Coven is the split: the *listing* is discovery, the *catalog* is 
 
 ## Reference implementation 3: kinfer
 
-`kinfer` (a Kotlin/JVM inference spike) has no key surface at all: it loads safetensors or GGUF
-from disk and runs CUDA kernels through the FFM API. Its model surface is a file path, not a
-listing, and its "provider" is the local GPU. A runtime built on a local engine like this needs no
-credential lane, and the manifest's model fields are all it would use.
+`kinfer` (a Kotlin/JVM inference engine) has no key surface: it loads safetensors or GGUF from disk
+and runs CUDA kernels through the FFM API. But it is not only a local engine. Its `serve` mode is a
+model host with a koboldcpp-compatible HTTP surface (`Server.kt`): `GET /v1/models` and `/models`,
+`POST /v1/chat/completions` (JSON or SSE), readiness and perf endpoints. That makes it a model
+client's peer, and the place where a model spec matters: the listing it returns is exactly the
+surface a client reads to learn what the server can do. A host like this should advertise the
+grammar it serves with `describedby` and validate the profile it publishes, the same way the
+patched server hosts do. The key surface stays empty; the model surface is where the work is.
 
 ## Checklist for a runtime author
 
