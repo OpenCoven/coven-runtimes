@@ -2,8 +2,8 @@
 
 A runtime is an agent CLI, and every agent CLI reaches a model through a *key surface*: the place a
 credential, an endpoint, or a local model file comes from. This page surveys those surfaces across
-the runtimes Coven drives, and records two reference implementations of the same idea outside
-Coven: TrikeShed's KeyMux/ModelMux and the kinfer inference engine.
+the runtimes Coven drives, and records reference implementations of the same idea outside Coven:
+TrikeShed's KeyMux and ModelMux, and kinfer as the negative case.
 
 The point is a boundary, not a credential store.
 
@@ -106,16 +106,15 @@ surface answers a path.
 The lesson for Coven is the split: the *listing* is discovery, the *catalog* is facts, and the
 *decision* is a strategy over facts. None of those needs to see a secret.
 
-## Reference implementation 3: kinfer
+## The negative case: kinfer
 
 `kinfer` (a Kotlin/JVM inference engine) has no key surface: it loads safetensors or GGUF from disk
-and runs CUDA kernels through the FFM API. But it is not only a local engine. Its `serve` mode is a
-model host with a koboldcpp-compatible HTTP surface (`Server.kt`): `GET /v1/models` and `/models`,
-`POST /v1/chat/completions` (JSON or SSE), readiness and perf endpoints. That makes it a model
-client's peer, and the place where a model spec matters: the listing it returns is exactly the
-surface a client reads to learn what the server can do. A host like this should advertise the
-grammar it serves with `describedby` and validate the profile it publishes, the same way the
-patched server hosts do. The key surface stays empty; the model surface is where the work is.
+and runs CUDA kernels through the FFM API. There is no credential, endpoint override, or login
+store to describe - the model file is the whole surface, and the operator owns it. It is listed
+here as the negative case: a runtime that needs none of the taxonomy above.
+
+Its `serve` mode does expose an HTTP model listing, but that is a model surface, not a key surface,
+and belongs to the model-spec discussion rather than this page.
 
 ## Checklist for a runtime author
 
