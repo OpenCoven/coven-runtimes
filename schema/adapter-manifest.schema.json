@@ -83,6 +83,42 @@
         "streamArgs": { "$ref": "#/definitions/streamArgs" },
         "continuity_args": { "$ref": "#/definitions/continuityArgs" },
         "continuityArgs": { "$ref": "#/definitions/continuityArgs" },
+        "add_dir_flag": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "Flag that trusts an additional directory, repeated once per directory (e.g. `--add-dir`)."
+        },
+        "addDirFlag": { "type": ["string", "null"], "minLength": 1, "pattern": "\\S" },
+        "stream_protocol": {
+          "type": "string",
+          "enum": ["claude-stream-json", "agy-stream-json"],
+          "default": "claude-stream-json",
+          "description": "Stream-mode wire format. Omit for Claude-shaped stream-json; any other value requires capabilities.stream."
+        },
+        "streamProtocol": {
+          "type": "string",
+          "enum": ["claude-stream-json", "agy-stream-json"],
+          "default": "claude-stream-json"
+        },
+        "effort_flag": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "Flag that takes a reasoning-effort level. Requires capabilities.think or capabilities.speed."
+        },
+        "effortFlag": { "type": ["string", "null"], "minLength": 1, "pattern": "\\S" },
+        "models_command": {
+          "type": ["array", "null"],
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
+          "description": "Arguments that make the executable list its models, one `<id>` per line with an optional label."
+        },
+        "modelsCommand": {
+          "type": ["array", "null"],
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1, "pattern": "\\S" }
+        },
         "version": { "type": "string" },
         "homepage": { "type": "string" },
         "description": { "type": "string" }

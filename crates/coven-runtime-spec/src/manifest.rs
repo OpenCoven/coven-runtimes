@@ -160,6 +160,37 @@ impl ModelIdTransform {
     }
 }
 
+/// The wire format a stream-mode runtime speaks on stdin and stdout.
+///
+/// Coven reads Claude Code's `stream-json` frames. A runtime that speaks
+/// another protocol names it here, and Coven translates it at the process
+/// pipes. Only protocols Coven implements a translation for are listed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum StreamProtocol {
+    /// Claude Code's `stream-json`: `type`-keyed frames out, `type: "user"`
+    /// envelopes in. The default.
+    #[default]
+    #[serde(rename = "claude-stream-json")]
+    ClaudeStreamJson,
+    /// The Antigravity CLI's `stream-json`: `event`-keyed frames out,
+    /// `event: "user"` envelopes in.
+    #[serde(rename = "agy-stream-json")]
+    AgyStreamJson,
+}
+
+impl StreamProtocol {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::ClaudeStreamJson => "claude-stream-json",
+            Self::AgyStreamJson => "agy-stream-json",
+        }
+    }
+
+    pub const fn is_default(&self) -> bool {
+        matches!(self, Self::ClaudeStreamJson)
+    }
+}
+
 /// A single runtime adapter definition.
 ///
 /// Field names and `camelCase` aliases match coven's `ExternalHarnessAdapterSpec`
@@ -247,6 +278,32 @@ pub struct RuntimeAdapter {
         skip_serializing_if = "Option::is_none"
     )]
     pub continuity_args: Option<ContinuityArgs>,
+    /// Flag that trusts an additional directory, repeated once per directory
+    /// (e.g. `--add-dir`). `None` => `coven run --add-dir` is a warned no-op.
+    #[serde(default, alias = "addDirFlag", skip_serializing_if = "Option::is_none")]
+    pub add_dir_flag: Option<String>,
+    /// Stream-mode wire format. Omit for Claude-shaped `stream-json`; any other
+    /// value requires `capabilities.stream`.
+    #[serde(
+        default,
+        alias = "streamProtocol",
+        skip_serializing_if = "StreamProtocol::is_default"
+    )]
+    pub stream_protocol: StreamProtocol,
+    /// Flag that takes a reasoning-effort level (`coven run --think` passes
+    /// `high`; `--speed` passes `low`, `medium` or `high`). Requires
+    /// `capabilities.think` or `capabilities.speed`.
+    #[serde(default, alias = "effortFlag", skip_serializing_if = "Option::is_none")]
+    pub effort_flag: Option<String>,
+    /// Arguments that make the executable print the models the signed-in
+    /// account can use, one `<id>` per line with an optional label after a tab
+    /// or two or more spaces (e.g. `["models"]`).
+    #[serde(
+        default,
+        alias = "modelsCommand",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub models_command: Option<Vec<String>>,
 
     // ── Registry metadata (optional; ignored by coven core) ──────────────────
     /// Semver of this adapter definition, for the registry index.

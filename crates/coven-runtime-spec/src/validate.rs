@@ -15,6 +15,10 @@
 //!   form), or a non-empty argv list per policy (args form).
 //! - `model_arg_template` must contain the `{model}` placeholder.
 //! - `model_id_transform: preserve` requires a declared model mechanism.
+//! - a non-default `stream_protocol` requires `capabilities.stream`.
+//! - `effort_flag` must be non-blank and requires `capabilities.think` or
+//!   `capabilities.speed`.
+//! - `models_command` and `add_dir_flag` must be non-blank when present.
 //!
 //! Validation is pure (no filesystem, no process spawning) so it runs anywhere:
 //! `conjure validate`, coven's loader, and CI all share the same rules.
@@ -190,6 +194,29 @@ fn validate_adapter_into(adapter: &RuntimeAdapter, errors: &mut Vec<ValidationEr
         ));
     }
 
+    if let Some(args) = &adapter.models_command {
+        if args.is_empty() || args.iter().any(|arg| arg.trim().is_empty()) {
+            errors.push(err(
+                tag(),
+                "models_command",
+                "`models_command` must list at least one argument and no blank ones",
+            ));
+        }
+    }
+
+    // ── additional directories ──────────────────────────────────────────────
+    if adapter
+        .add_dir_flag
+        .as_deref()
+        .is_some_and(|flag| flag.trim().is_empty())
+    {
+        errors.push(err(
+            tag(),
+            "add_dir_flag",
+            "`add_dir_flag` must not be blank; omit it when the runtime has none",
+        ));
+    }
+
     // ── sandbox mapping ─────────────────────────────────────────────────────
     match &adapter.sandbox {
         Some(SandboxMapping::Flag {
@@ -245,10 +272,32 @@ fn validate_capabilities(adapter: &RuntimeAdapter, id: &str, errors: &mut Vec<Va
     let Capabilities {
         stream,
         preassigned_session_id,
-        think: _,
-        speed: _,
+        think,
+        speed,
     } = adapter.capabilities;
     let tag = || Some(id.to_string());
+
+    if !adapter.stream_protocol.is_default() && !stream {
+        errors.push(err(
+            tag(),
+            "stream_protocol",
+            "`stream_protocol` provided but `capabilities.stream` is false (dead config)",
+        ));
+    }
+    match adapter.effort_flag.as_deref().map(str::trim) {
+        Some("") => errors.push(err(
+            tag(),
+            "effort_flag",
+            "`effort_flag` must not be blank; omit it when the runtime has none",
+        )),
+        Some(_) if !think && !speed => errors.push(err(
+            tag(),
+            "effort_flag",
+            "`effort_flag` provided but neither `capabilities.think` nor \
+             `capabilities.speed` is set (dead config)",
+        )),
+        _ => {}
+    }
 
     match (&adapter.stream_args, stream) {
         (None, true) => errors.push(err(
@@ -364,6 +413,14 @@ const ADAPTER_FIELDS: &[&str] = &[
     "streamArgs",
     "continuity_args",
     "continuityArgs",
+    "add_dir_flag",
+    "addDirFlag",
+    "stream_protocol",
+    "streamProtocol",
+    "effort_flag",
+    "effortFlag",
+    "models_command",
+    "modelsCommand",
     "version",
     "homepage",
     "description",
@@ -538,7 +595,7 @@ pub fn parse_registry_version(value: &str) -> Option<(u64, u64, u64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::manifest::{ContinuityArgs, StreamArgs};
+    use crate::manifest::{ContinuityArgs, StreamArgs, StreamProtocol};
     use crate::sandbox::SandboxMapping;
 
     fn base_adapter(id: &str) -> RuntimeAdapter {
@@ -558,6 +615,10 @@ mod tests {
             capabilities: Capabilities::BASELINE,
             sandbox: None,
             stream_args: None,
+            add_dir_flag: None,
+            stream_protocol: Default::default(),
+            effort_flag: None,
+            models_command: None,
             continuity_args: None,
             version: None,
             homepage: None,
@@ -1040,5 +1101,107 @@ mod tests {
     fn empty_manifest_is_flagged() {
         let errs = validate_manifest(&AdapterManifest { adapters: vec![] });
         assert!(errs.iter().any(|e| e.field == "adapters"));
+    }
+
+    fn streaming_adapter(id: &str) -> RuntimeAdapter {
+        let mut adapter = base_adapter(id);
+        adapter.capabilities.stream = true;
+        adapter.stream_args = Some(StreamArgs {
+            prefix_args: vec!["--output-format".into(), "stream-json".into()],
+            session_id_flag: None,
+            resume_flag: None,
+        });
+        adapter
+    }
+
+    #[test]
+    fn a_stream_protocol_needs_stream_mode() {
+        let mut adapter = streaming_adapter("agy");
+        adapter.stream_protocol = StreamProtocol::AgyStreamJson;
+        assert!(validate_adapter(&adapter).is_empty());
+
+        let mut one_shot = base_adapter("agy");
+        one_shot.stream_protocol = StreamProtocol::AgyStreamJson;
+        assert!(validate_adapter(&one_shot)
+            .iter()
+            .any(|error| error.field == "stream_protocol"));
+    }
+
+    #[test]
+    fn an_effort_flag_needs_think_or_speed_and_a_name() {
+        let mut adapter = base_adapter("effort");
+        adapter.effort_flag = Some("--effort".into());
+        assert!(validate_adapter(&adapter)
+            .iter()
+            .any(|error| error.field == "effort_flag" && error.message.contains("dead config")));
+
+        for (think, speed) in [(true, false), (false, true)] {
+            adapter.capabilities.think = think;
+            adapter.capabilities.speed = speed;
+            assert!(validate_adapter(&adapter).is_empty());
+        }
+
+        adapter.effort_flag = Some("  ".into());
+        assert!(validate_adapter(&adapter)
+            .iter()
+            .any(|error| error.field == "effort_flag" && error.message.contains("blank")));
+    }
+
+    #[test]
+    fn a_models_command_and_an_add_dir_flag_must_not_be_blank() {
+        let mut adapter = base_adapter("listing");
+        adapter.models_command = Some(vec!["models".into()]);
+        adapter.add_dir_flag = Some("--add-dir".into());
+        assert!(validate_adapter(&adapter).is_empty());
+
+        for command in [vec![], vec!["models".into(), " ".into()]] {
+            adapter.models_command = Some(command);
+            assert!(validate_adapter(&adapter)
+                .iter()
+                .any(|error| error.field == "models_command"));
+        }
+        adapter.models_command = None;
+        adapter.add_dir_flag = Some(String::new());
+        assert!(validate_adapter(&adapter)
+            .iter()
+            .any(|error| error.field == "add_dir_flag"));
+    }
+
+    #[test]
+    fn coven_adapter_fields_are_known_in_both_spellings() {
+        let adapter = serde_json::json!({
+            "id": "agy", "label": "A", "executable": "agy", "install_hint": "i",
+            "add_dir_flag": "--add-dir", "stream_protocol": "agy-stream-json",
+            "effort_flag": "--effort", "models_command": ["models"],
+            "addDirFlag": "--add-dir", "streamProtocol": "agy-stream-json",
+            "effortFlag": "--effort", "modelsCommand": ["models"],
+        });
+        assert!(unknown_adapter_fields(&adapter, "adapters[0]").is_empty());
+    }
+
+    #[test]
+    fn coven_adapter_fields_round_trip_and_default_ones_are_not_written() {
+        let parsed: RuntimeAdapter = serde_json::from_value(serde_json::json!({
+            "id": "agy", "label": "A", "executable": "agy", "install_hint": "i",
+            "addDirFlag": "--add-dir", "streamProtocol": "agy-stream-json",
+            "effortFlag": "--effort", "modelsCommand": ["models"],
+        }))
+        .expect("camelCase aliases parse");
+        assert_eq!(parsed.add_dir_flag.as_deref(), Some("--add-dir"));
+        assert_eq!(parsed.stream_protocol, StreamProtocol::AgyStreamJson);
+        assert_eq!(parsed.effort_flag.as_deref(), Some("--effort"));
+        assert_eq!(parsed.models_command, Some(vec!["models".to_string()]));
+        let written = serde_json::to_value(&parsed).expect("serializes");
+        assert_eq!(written["stream_protocol"], "agy-stream-json");
+
+        let baseline = serde_json::to_value(base_adapter("plain")).expect("serializes");
+        for field in [
+            "add_dir_flag",
+            "stream_protocol",
+            "effort_flag",
+            "models_command",
+        ] {
+            assert!(baseline.get(field).is_none(), "{field} must be omitted");
+        }
     }
 }

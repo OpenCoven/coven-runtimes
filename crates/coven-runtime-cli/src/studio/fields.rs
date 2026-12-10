@@ -603,6 +603,10 @@ mod tests {
                 read_only_args: vec!["--sandbox".into(), "read-only".into()],
             }),
             stream_args: None,
+            add_dir_flag: None,
+            stream_protocol: Default::default(),
+            effort_flag: None,
+            models_command: None,
             continuity_args: Some(ContinuityArgs {
                 init_prefix_args: vec!["run".into()],
                 resume_prefix_args: vec!["run".into()],
