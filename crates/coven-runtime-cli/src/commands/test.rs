@@ -3246,6 +3246,7 @@ printf natural > "$marker_dir/natural-exit"
         let mut perms = fs::metadata(&staged).unwrap().permissions();
         perms.set_mode(0o755);
         fs::set_permissions(&staged, perms).unwrap();
+        drop(file);
         fs::rename(staged, path).unwrap();
     }
 
