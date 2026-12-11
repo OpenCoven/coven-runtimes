@@ -62,7 +62,7 @@ runtime that owns its own keying needs nothing else from Coven.
 
 ## Checklist for a runtime author
 
-- Keep the credential in your CLI's own store; do not pass it through Coven argv or the manifest.
+Keep the credential in the runtime/provider-owned or operator-owned surface your CLI supports; do not pass it through Coven argv or the manifest.
 - Use `model_flag`/`model_arg_template` plus `model_id_transform` to express selection.
 - Make your install and login hint one sentence in `install_hint`, so `coven doctor` is useful.
 - If you resolve an endpoint from a key, resolve key and base URL from one snapshot.
