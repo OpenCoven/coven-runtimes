@@ -31,7 +31,9 @@ pub mod sandbox;
 pub mod validate;
 
 pub use capabilities::Capabilities;
-pub use manifest::{AdapterManifest, ContinuityArgs, ModelIdTransform, RuntimeAdapter, StreamArgs};
+pub use manifest::{
+    AdapterManifest, ContinuityArgs, ModelIdTransform, RuntimeAdapter, StreamArgs, StreamProtocol,
+};
 pub use sandbox::{Permission, SandboxMapping};
 pub use validate::{
     parse_registry_version, unknown_adapter_fields, unknown_manifest_fields,

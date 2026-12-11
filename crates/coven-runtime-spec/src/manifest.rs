@@ -160,6 +160,44 @@ impl ModelIdTransform {
     }
 }
 
+/// The wire format a stream-mode runtime speaks on stdin and stdout.
+///
+/// Coven reads Claude Code's `stream-json` frames. A runtime that speaks
+/// another protocol names it here, and Coven translates it at the process
+/// pipes. Only protocols Coven implements a translation for are listed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum StreamProtocol {
+    /// Claude Code's `stream-json`: `type`-keyed frames out, `type: "user"`
+    /// envelopes in. The default.
+    #[default]
+    #[serde(rename = "claude-stream-json")]
+    ClaudeStreamJson,
+    /// The Antigravity CLI's `stream-json`: `event`-keyed frames out,
+    /// `event: "user"` envelopes in.
+    #[serde(rename = "agy-stream-json")]
+    AgyStreamJson,
+    /// A protocol this spec version does not know, from a newer spec. Read-only
+    /// parsing keeps the document loading and degrades only this adapter;
+    /// validation rejects it, so authoring and index rewrites stay strict.
+    /// Consumers must not launch it as either known protocol.
+    #[serde(rename = "unknown", other)]
+    Unknown,
+}
+
+impl StreamProtocol {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::ClaudeStreamJson => "claude-stream-json",
+            Self::AgyStreamJson => "agy-stream-json",
+            Self::Unknown => "unknown",
+        }
+    }
+
+    pub const fn is_default(&self) -> bool {
+        matches!(self, Self::ClaudeStreamJson)
+    }
+}
+
 /// A single runtime adapter definition.
 ///
 /// Field names and `camelCase` aliases match coven's `ExternalHarnessAdapterSpec`
@@ -247,6 +285,32 @@ pub struct RuntimeAdapter {
         skip_serializing_if = "Option::is_none"
     )]
     pub continuity_args: Option<ContinuityArgs>,
+    /// Flag that trusts an additional directory, repeated once per directory
+    /// (e.g. `--add-dir`). `None` => `coven run --add-dir` is a warned no-op.
+    #[serde(default, alias = "addDirFlag", skip_serializing_if = "Option::is_none")]
+    pub add_dir_flag: Option<String>,
+    /// Stream-mode wire format. Omit for Claude-shaped `stream-json`; any other
+    /// value requires `capabilities.stream`.
+    #[serde(
+        default,
+        alias = "streamProtocol",
+        skip_serializing_if = "StreamProtocol::is_default"
+    )]
+    pub stream_protocol: StreamProtocol,
+    /// Flag that takes a reasoning-effort level (`coven run --think` passes
+    /// `high`; `--speed` passes `low`, `medium` or `high`). Requires
+    /// `capabilities.think` or `capabilities.speed`.
+    #[serde(default, alias = "effortFlag", skip_serializing_if = "Option::is_none")]
+    pub effort_flag: Option<String>,
+    /// Arguments that make the executable print the models the signed-in
+    /// account can use, one `<id>` per line with an optional label after a tab
+    /// or two or more spaces (e.g. `["models"]`).
+    #[serde(
+        default,
+        alias = "modelsCommand",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub models_command: Option<Vec<String>>,
 
     // ── Registry metadata (optional; ignored by coven core) ──────────────────
     /// Semver of this adapter definition, for the registry index.
@@ -467,6 +531,29 @@ mod tests {
         let adapter = &manifest.adapters[0];
         assert_eq!(adapter.id, "x");
         assert!(!adapter.capabilities.stream);
+    }
+
+    /// A stream protocol from a newer spec must not fail the document either:
+    /// it parses as `Unknown`, which only that adapter carries.
+    #[test]
+    fn tolerates_stream_protocols_from_newer_spec_versions() {
+        let raw = r#"{
+          "adapters": [
+            { "id": "x", "label": "X", "executable": "x", "install_hint": "hint",
+              "capabilities": { "stream": true }, "stream_protocol": "from-a-newer-spec" },
+            { "id": "y", "label": "Y", "executable": "y", "install_hint": "hint",
+              "capabilities": { "stream": true }, "stream_protocol": "agy-stream-json" }
+          ]
+        }"#;
+        let manifest = AdapterManifest::from_json(raw).expect("newer-spec protocol parses");
+        assert_eq!(
+            manifest.adapters[0].stream_protocol,
+            StreamProtocol::Unknown
+        );
+        assert_eq!(
+            manifest.adapters[1].stream_protocol,
+            StreamProtocol::AgyStreamJson
+        );
     }
 
     /// A Copilot-shaped adapter — args-form sandbox, JSONL streaming — parses,

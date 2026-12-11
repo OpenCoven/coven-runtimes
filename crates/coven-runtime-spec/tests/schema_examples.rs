@@ -301,6 +301,10 @@ fn serialized_model_id_transform_runtime_adapter_is_schema_valid() {
         }),
         prompt_flag: None,
         interactive_prompt_flag: None,
+        add_dir_flag: None,
+        stream_protocol: Default::default(),
+        effort_flag: None,
+        models_command: None,
         continuity_args: None,
         version: Some("1.0.0".into()),
         homepage: Some("https://example.com".into()),
@@ -361,6 +365,10 @@ fn schema_accepts_args_form_sandbox_adapter() {
         }),
         prompt_flag: None,
         interactive_prompt_flag: None,
+        add_dir_flag: None,
+        stream_protocol: Default::default(),
+        effort_flag: None,
+        models_command: None,
         continuity_args: None,
         version: Some("1.0.0".into()),
         homepage: None,
@@ -424,6 +432,10 @@ fn schema_accepts_one_shot_headless_adapter() {
             ],
         }),
         stream_args: None,
+        add_dir_flag: None,
+        stream_protocol: Default::default(),
+        effort_flag: None,
+        models_command: None,
         continuity_args: Some(ContinuityArgs {
             init_prefix_args: vec![
                 "--no-auto-update".into(),
@@ -473,6 +485,10 @@ fn schema_accepts_baseline_adapter() {
             stream_args: None,
             prompt_flag: None,
             interactive_prompt_flag: None,
+            add_dir_flag: None,
+            stream_protocol: Default::default(),
+            effort_flag: None,
+            models_command: None,
             continuity_args: None,
             version: None,
             homepage: None,
@@ -481,4 +497,40 @@ fn schema_accepts_baseline_adapter() {
     };
     let instance = serde_json::to_value(&manifest).unwrap();
     assert_valid(&validator, &instance, "baseline adapter");
+}
+
+/// The Antigravity CLI manifest in the registry uses every Coven-only field.
+#[test]
+fn schema_accepts_the_agy_registry_manifest() {
+    let validator = manifest_schema();
+    let instance = load_json("registry/runtimes/agy/0.1.0.json");
+    assert_valid(&validator, &instance, "registry/runtimes/agy/0.1.0.json");
+    let manifest: AdapterManifest =
+        serde_json::from_value(instance.clone()).expect("the agy manifest parses");
+    assert!(coven_runtime_spec::validate_manifest(&manifest).is_empty());
+    assert_eq!(serde_json::to_value(&manifest).unwrap(), instance);
+}
+
+#[test]
+fn schema_rejects_an_unknown_stream_protocol_and_a_blank_models_command() {
+    let validator = manifest_schema();
+    for extra in [
+        serde_json::json!({"stream_protocol": "codex-json"}),
+        serde_json::json!({"models_command": []}),
+        serde_json::json!({"models_command": [" "]}),
+        serde_json::json!({"effort_flag": " "}),
+        serde_json::json!({"add_dir_flag": ""}),
+    ] {
+        let mut adapter = serde_json::json!({
+            "id": "x", "label": "X", "executable": "x", "install_hint": "install",
+        });
+        for (key, value) in extra.as_object().unwrap() {
+            adapter[key] = value.clone();
+        }
+        let bad = serde_json::json!({ "adapters": [adapter] });
+        assert!(
+            validator.iter_errors(&bad).next().is_some(),
+            "schema should reject {extra}"
+        );
+    }
 }
