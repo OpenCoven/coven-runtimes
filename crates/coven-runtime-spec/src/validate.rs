@@ -24,7 +24,7 @@
 //! `conjure validate`, coven's loader, and CI all share the same rules.
 
 use crate::capabilities::Capabilities;
-use crate::manifest::{AdapterManifest, ModelIdTransform, RuntimeAdapter};
+use crate::manifest::{AdapterManifest, ModelIdTransform, RuntimeAdapter, StreamProtocol};
 use crate::sandbox::SandboxMapping;
 
 /// Ids reserved by coven's built-in harnesses. A manifest adapter may not
@@ -277,6 +277,13 @@ fn validate_capabilities(adapter: &RuntimeAdapter, id: &str, errors: &mut Vec<Va
     } = adapter.capabilities;
     let tag = || Some(id.to_string());
 
+    if adapter.stream_protocol == StreamProtocol::Unknown {
+        errors.push(err(
+            tag(),
+            "stream_protocol",
+            "`stream_protocol` is not a protocol this spec version knows (claude-stream-json, agy-stream-json)",
+        ));
+    }
     if !adapter.stream_protocol.is_default() && !stream {
         errors.push(err(
             tag(),
@@ -595,7 +602,7 @@ pub fn parse_registry_version(value: &str) -> Option<(u64, u64, u64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::manifest::{ContinuityArgs, StreamArgs, StreamProtocol};
+    use crate::manifest::{ContinuityArgs, StreamArgs};
     use crate::sandbox::SandboxMapping;
 
     fn base_adapter(id: &str) -> RuntimeAdapter {
@@ -1112,6 +1119,16 @@ mod tests {
             resume_flag: None,
         });
         adapter
+    }
+
+    #[test]
+    fn an_unknown_stream_protocol_is_an_authoring_error() {
+        let mut adapter = streaming_adapter("x");
+        adapter.stream_protocol = StreamProtocol::Unknown;
+        assert!(validate_adapter(&adapter)
+            .iter()
+            .any(|error| error.field == "stream_protocol"
+                && error.message.contains("not a protocol")));
     }
 
     #[test]

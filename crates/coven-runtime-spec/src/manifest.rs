@@ -176,6 +176,12 @@ pub enum StreamProtocol {
     /// `event: "user"` envelopes in.
     #[serde(rename = "agy-stream-json")]
     AgyStreamJson,
+    /// A protocol this spec version does not know, from a newer spec. Read-only
+    /// parsing keeps the document loading and degrades only this adapter;
+    /// validation rejects it, so authoring and index rewrites stay strict.
+    /// Consumers must not launch it as either known protocol.
+    #[serde(rename = "unknown", other)]
+    Unknown,
 }
 
 impl StreamProtocol {
@@ -183,6 +189,7 @@ impl StreamProtocol {
         match self {
             Self::ClaudeStreamJson => "claude-stream-json",
             Self::AgyStreamJson => "agy-stream-json",
+            Self::Unknown => "unknown",
         }
     }
 
@@ -524,6 +531,29 @@ mod tests {
         let adapter = &manifest.adapters[0];
         assert_eq!(adapter.id, "x");
         assert!(!adapter.capabilities.stream);
+    }
+
+    /// A stream protocol from a newer spec must not fail the document either:
+    /// it parses as `Unknown`, which only that adapter carries.
+    #[test]
+    fn tolerates_stream_protocols_from_newer_spec_versions() {
+        let raw = r#"{
+          "adapters": [
+            { "id": "x", "label": "X", "executable": "x", "install_hint": "hint",
+              "capabilities": { "stream": true }, "stream_protocol": "from-a-newer-spec" },
+            { "id": "y", "label": "Y", "executable": "y", "install_hint": "hint",
+              "capabilities": { "stream": true }, "stream_protocol": "agy-stream-json" }
+          ]
+        }"#;
+        let manifest = AdapterManifest::from_json(raw).expect("newer-spec protocol parses");
+        assert_eq!(
+            manifest.adapters[0].stream_protocol,
+            StreamProtocol::Unknown
+        );
+        assert_eq!(
+            manifest.adapters[1].stream_protocol,
+            StreamProtocol::AgyStreamJson
+        );
     }
 
     /// A Copilot-shaped adapter — args-form sandbox, JSONL streaming — parses,
