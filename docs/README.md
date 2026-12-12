@@ -11,6 +11,7 @@ Start from what you're trying to do:
 | **Consume the accepted runtimes** from another repo | [`adoption.md`](adoption.md) — Rust crate & release-asset recipes |
 | Understand **how the canonical registry is maintained** | [`registry.md`](registry.md) — layout, rebuilds, immutability, yanks |
 | Follow the **`coven` core integration** plan | [`integration.md`](integration.md) — the `harness.rs` seam |
+| Understand how a runtime **mates to a key surface** without Coven holding credentials | [`key-surfaces.md`](key-surfaces.md) — the boundary and the surface taxonomy |
 
 Around the docs:
 
