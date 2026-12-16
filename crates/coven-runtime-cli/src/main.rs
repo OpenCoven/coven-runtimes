@@ -33,6 +33,8 @@ enum Command {
     Validate(commands::validate::ValidateArgs),
     /// Run conformance checks: probe the runtime binary for its declared capabilities.
     Test(commands::test::TestArgs),
+    /// Generate or verify read-only Psyche rehearsal transcripts offline.
+    Rehearsal(commands::rehearsal::Args),
     /// Package a validated manifest for publishing (canonical JSON + checksum).
     Package(commands::package::PackageArgs),
     /// Maintain the canonical registry of accepted runtimes (build/check/add/list/yank).
@@ -46,6 +48,7 @@ fn main() -> anyhow::Result<()> {
         Command::Studio(args) => commands::studio::run(args),
         Command::Validate(args) => commands::validate::run(args),
         Command::Test(args) => commands::test::run(args),
+        Command::Rehearsal(args) => commands::rehearsal::run(args),
         Command::Package(args) => commands::package::run(args),
         Command::Registry(args) => commands::registry::run(args),
     }

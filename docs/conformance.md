@@ -1,5 +1,7 @@
 # Conformance Specification
 
+For the standalone Psyche worker transcript check, see [Read-only rehearsal wire checks](rehearsal.md). It leaves the adapter schema unchanged.
+
 This is the authoritative field reference and rule set for a Coven runtime
 adapter manifest, as implemented by `coven-runtime-spec`. `conjure validate`,
 the registry, and (eventually) `coven` core all enforce these same rules.
