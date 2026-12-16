@@ -1,5 +1,7 @@
 # coven-runtimes
 
+<img src="https://raw.githubusercontent.com/OpenCoven/.github/93d44fab673718401cf8374d1a579813c163db1b/profile/assets/readme-kit/protocol.svg" width="100%" alt="" />
+
 **The runtime SDK, conformance toolkit, and registry for the Coven.**
 
 A *runtime* is an agent CLI the Coven drives to do work — today those are Codex,
